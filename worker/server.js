@@ -30,7 +30,7 @@ const YTDlpWrapImport = require("yt-dlp-wrap");
 const ffmpegStatic = require("ffmpeg-static");
 
 // Compatibilité interop CJS/ESM du paquet yt-dlp-wrap
-const YTDlpWrapClass = YTDlpWrapImport.default ?? YTDlpWrapImport;
+const YTDlpWrapClass = YTDlpWrapImport.default ? ? YTDlpWrapImport;
 
 const PORT = Number(process.env.PORT || 8080);
 const WORKER_API_KEY = process.env.WORKER_API_KEY || "";
@@ -51,29 +51,29 @@ app.use(express.json({ limit: "256kb" }));
 /* ------------------------------------------------------------------ */
 
 async function resolveBinary() {
-  if (process.env.YTDLP_PATH && fs.existsSync(process.env.YTDLP_PATH)) {
-    return process.env.YTDLP_PATH;
-  }
-  if (fs.existsSync(STANDALONE_BIN)) return STANDALONE_BIN;
-  fs.mkdirSync(BIN_DIR, { recursive: true });
-  const tempBin = `${STANDALONE_BIN}.download-${Date.now()}`;
-  await YTDlpWrapClass.downloadFromGithub(tempBin);
-  if (process.platform !== "win32") fs.chmodSync(tempBin, 0o755);
-  fs.rmSync(STANDALONE_BIN, { force: true });
-  fs.renameSync(tempBin, STANDALONE_BIN);
-  return STANDALONE_BIN;
+    if (process.env.YTDLP_PATH && fs.existsSync(process.env.YTDLP_PATH)) {
+        return process.env.YTDLP_PATH;
+    }
+    if (fs.existsSync(STANDALONE_BIN)) return STANDALONE_BIN;
+    fs.mkdirSync(BIN_DIR, { recursive: true });
+    const tempBin = `${STANDALONE_BIN}.download-${Date.now()}`;
+    await YTDlpWrapClass.downloadFromGithub(tempBin);
+    if (process.platform !== "win32") fs.chmodSync(tempBin, 0o755);
+    fs.rmSync(STANDALONE_BIN, { force: true });
+    fs.renameSync(tempBin, STANDALONE_BIN);
+    return STANDALONE_BIN;
 }
 
 async function getYtDlp() {
-  if (!instancePromise) {
-    instancePromise = resolveBinary().then((bin) => new YTDlpWrapClass(bin));
-  }
-  try {
-    return await instancePromise;
-  } catch {
-    instancePromise = null;
-    throw new Error("Impossible d'initialiser yt-dlp (téléchargement du binaire en échec).");
-  }
+    if (!instancePromise) {
+        instancePromise = resolveBinary().then((bin) => new YTDlpWrapClass(bin));
+    }
+    try {
+        return await instancePromise;
+    } catch {
+        instancePromise = null;
+        throw new Error("Impossible d'initialiser yt-dlp (téléchargement du binaire en échec).");
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -81,59 +81,65 @@ async function getYtDlp() {
 /* ------------------------------------------------------------------ */
 
 function assertAuth(req) {
-  if (!WORKER_API_KEY) {
-    return "WORKER_API_KEY n'est pas définie côté Worker — refus d'appel.";
-  }
-  if (req.get("x-worker-key") !== WORKER_API_KEY) {
-    return "Clé worker invalide.";
-  }
-  return null;
+    if (!WORKER_API_KEY) {
+        return "WORKER_API_KEY n'est pas définie côté Worker — refus d'appel.";
+    }
+    if (req.get("x-worker-key") !== WORKER_API_KEY) {
+        return "Clé worker invalide.";
+    }
+    return null;
 }
 
 function formatDuration(seconds) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  return `${m}:${String(s).padStart(2, "0")}`;
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.floor(seconds % 60);
+    if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 function sanitizeTitle(raw) {
-  return String(raw || "telechargement").replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 80) || "telechargement";
+    return String(raw || "telechargement").replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 80) || "telechargement";
 }
 
-function execYtDlp(args, timeoutMs = 90_000) {
-  return getYtDlp().then((ytDlp) => ytDlp.execPromise(args));
+function execYtDlp(args, timeoutMs = 90 _000) {
+    return getYtDlp().then((ytDlp) => ytDlp.execPromise(args));
 }
 
 function baseYtDlpArgs(url) {
-  const args = [url, "--no-warnings", "--no-playlist", "--socket-timeout", "20", "--retries", "3"];
-  if (process.env.YTDLP_COOKIES_FILE && fs.existsSync(process.env.YTDLP_COOKIES_FILE)) {
-    args.push("--cookies", process.env.YTDLP_COOKIES_FILE);
-  }
-  return args;
+    const args = [url, "--no-warnings", "--no-playlist", "--socket-timeout", "20", "--retries", "3"];
+    // Proxy résidentiel (optionnel, PILIER simplification) : YTDLP_PROXY="http://user:pass@host:port"
+    // Contourne les blocages d'IP datacenter (YouTube "Sign in to confirm", TikTok)
+    // sans entretenir de cookies. Priorité : proxy d'abord, cookies en complément.
+    if (process.env.YTDLP_PROXY) {
+        args.push("--proxy", process.env.YTDLP_PROXY);
+    }
+    if (process.env.YTDLP_COOKIES_FILE && fs.existsSync(process.env.YTDLP_COOKIES_FILE)) {
+        args.push("--cookies", process.env.YTDLP_COOKIES_FILE);
+    }
+    return args;
 }
 
 /** Exécute yt-dlp et attend la fin (téléchargement de fichier) */
-function execYtDlpToFile(args, timeoutMs = 240_000) {
-  return new Promise(async (resolve, reject) => {
-    try {
-      const ytDlp = await getYtDlp();
-      const controller = setTimeout(() => reject(new Error("Délai dépassé : la plateforme ne répond pas.")), timeoutMs);
-      const proc = ytDlp.exec(args);
-      proc.on("close", (code) => {
-        clearTimeout(controller);
-        if (code === 0) resolve();
-        else reject(new Error(`yt-dlp a échoué (code ${code}). Le contenu est peut-être privé, supprimé ou protégé.`));
-      });
-      proc.on("error", (err) => {
-        clearTimeout(controller);
-        reject(err);
-      });
-    } catch (err) {
-      reject(err);
-    }
-  });
+function execYtDlpToFile(args, timeoutMs = 240 _000) {
+    return new Promise(async(resolve, reject) => {
+        try {
+            const ytDlp = await getYtDlp();
+            const controller = setTimeout(() => reject(new Error("Délai dépassé : la plateforme ne répond pas.")), timeoutMs);
+            const proc = ytDlp.exec(args);
+            proc.on("close", (code) => {
+                clearTimeout(controller);
+                if (code === 0) resolve();
+                else reject(new Error(`yt-dlp a échoué (code ${code}). Le contenu est peut-être privé, supprimé ou protégé.`));
+            });
+            proc.on("error", (err) => {
+                clearTimeout(controller);
+                reject(err);
+            });
+        } catch (err) {
+            reject(err);
+        }
+    });
 }
 
 /* ------------------------------------------------------------------ */
@@ -141,57 +147,57 @@ function execYtDlpToFile(args, timeoutMs = 240_000) {
 /* ------------------------------------------------------------------ */
 
 app.get("/health", (_req, res) => {
-  res.json({ status: "ok", service: "webgiverse-drop-video-worker", ffmpeg: fs.existsSync(String(FFMPEG_PATH)) });
+    res.json({ status: "ok", service: "webgiverse-drop-video-worker", ffmpeg: fs.existsSync(String(FFMPEG_PATH)) });
 });
 
 /* ------------------------------------------------------------------ */
 /* POST /info — métadonnées + formats                                  */
 /* ------------------------------------------------------------------ */
 
-app.post("/info", async (req, res) => {
-  const denied = assertAuth(req);
-  if (denied) return res.status(401).json({ error: denied });
+app.post("/info", async(req, res) => {
+            const denied = assertAuth(req);
+            if (denied) return res.status(401).json({ error: denied });
 
-  const { url } = req.body ?? {};
-  if (!url || typeof url !== "string") return res.status(400).json({ error: "URL manquante." });
+            const { url } = req.body ? ? {};
+            if (!url || typeof url !== "string") return res.status(400).json({ error: "URL manquante." });
 
-  try {
-    const raw = await execYtDlp([...baseYtDlpArgs(url), "--dump-single-json"], 90_000);
-    const info = JSON.parse(raw);
-    const allFormats = Array.isArray(info.formats) ? info.formats : [];
+            try {
+                const raw = await execYtDlp([...baseYtDlpArgs(url), "--dump-single-json"], 90 _000);
+                const info = JSON.parse(raw);
+                const allFormats = Array.isArray(info.formats) ? info.formats : [];
 
-    const hasWatermark = (f) => {
-      const id = String(f.format_id ?? "").toLowerCase();
-      const note = String(f.format_note ?? "").toLowerCase();
-      return id.includes("watermark") || note.includes("watermark") || id.includes("wm");
-    };
+                const hasWatermark = (f) => {
+                    const id = String(f.format_id ? ? "").toLowerCase();
+                    const note = String(f.format_note ? ? "").toLowerCase();
+                    return id.includes("watermark") || note.includes("watermark") || id.includes("wm");
+                };
 
-    // ---- Flux vidéo par qualité cible (le client fusionne au besoin) ----
-    const targetQualities = [2160, 1440, 1080, 720, 480, 360];
-    const labelMap = { 2160: "4K Ultra HD", 1440: "1440p QHD", 1080: "1080p Full HD", 720: "720p HD", 480: "480p SD", 360: "360p" };
-    const formats = [];
+                // ---- Flux vidéo par qualité cible (le client fusionne au besoin) ----
+                const targetQualities = [2160, 1440, 1080, 720, 480, 360];
+                const labelMap = { 2160: "4K Ultra HD", 1440: "1440p QHD", 1080: "1080p Full HD", 720: "720p HD", 480: "480p SD", 360: "360p" };
+                const formats = [];
 
-    for (const target of targetQualities) {
-      const candidates = allFormats
-        .filter((f) => Number(f.height ?? 0) > 0 && Number(f.height) <= target && f.vcodec && f.vcodec !== "none")
-        .filter((f) => !hasWatermark(f) || allFormats.every((g) => hasWatermark(g)))
-        .sort((a, b) => Number(b.height ?? 0) - Number(a.height ?? 0) || Number(b.tbr ?? 0) - Number(a.tbr ?? 0));
+                for (const target of targetQualities) {
+                    const candidates = allFormats
+                        .filter((f) => Number(f.height ? ? 0) > 0 && Number(f.height) <= target && f.vcodec && f.vcodec !== "none")
+                        .filter((f) => !hasWatermark(f) || allFormats.every((g) => hasWatermark(g)))
+                        .sort((a, b) => Number(b.height ? ? 0) - Number(a.height ? ? 0) || Number(b.tbr ? ? 0) - Number(a.tbr ? ? 0));
 
-      const best = candidates[0];
-      if (!best) continue;
-      const h = Number(best.height);
-      if (formats.some((v) => v.height === h)) continue;
+                    const best = candidates[0];
+                    if (!best) continue;
+                    const h = Number(best.height);
+                    if (formats.some((v) => v.height === h)) continue;
 
-      // Un flux « progressif » (vidéo+audio combinés) permet un lien CDN direct ;
-      // sinon le fichier devra être fusionné côté worker.
-      const progressive = allFormats.find(
-        (f) => Number(f.height ?? 0) === h && f.vcodec !== "none" && f.acodec !== "none"
-      );
-      const sizeBytes = Number(best.filesize ?? best.filesize_approx ?? 0) || undefined;
+                    // Un flux « progressif » (vidéo+audio combinés) permet un lien CDN direct ;
+                    // sinon le fichier devra être fusionné côté worker.
+                    const progressive = allFormats.find(
+                        (f) => Number(f.height ? ? 0) === h && f.vcodec !== "none" && f.acodec !== "none"
+                    );
+                    const sizeBytes = Number(best.filesize ? ? best.filesize_approx ? ? 0) || undefined;
 
-      formats.push({
-        id: `mp4-${h}`,
-        label: `${labelMap[h] ?? `${h}p`} · MP4`,
+                    formats.push({
+                                id: `mp4-${h}`,
+                                label: `${labelMap[h] ?? `${h}p`} · MP4`,
         kind: "video",
         height: h,
         fps: Number(best.fps ?? 30),
