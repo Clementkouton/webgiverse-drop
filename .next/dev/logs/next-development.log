@@ -293,3 +293,15 @@ It can also happen if the client has a browser extension installed which messes 
 [00:23:11.730] Server  LOG     ✓ Finished filesystem cache database compaction in 11.6s
 [00:24:18.683] Server  ERROR   [video/info] "\nError code: Error: Command failed: ./bin/yt-dlp https://youtu.be/g6KweMe5URQ?si=Nv386iCQkgcs2sQJ --no-warnings --no-playlist --socket-timeout 20 --retries 3 --cookies ./cookies.txt --dump-single-json\n./bin/yt-dlp: 10: Syntax error: newline unexpected\n\n\nStderr:\n./bin/yt-dlp: 10: Syntax error: newline unexpected\n"
 [00:31:07.365] Server  LOG     prisma:error "Error in PostgreSQL connection: Error { kind: Closed, cause: None }"
+[00:54:35.934] Server  LOG     prisma:error "\nInvalid `__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$lib$2f$prisma$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__[\"prisma\"].user.findUnique()` invocation in\nD:\\Next Js\\webgiverse-drop\\.next\\dev\\server\\chunks\\[root-of-the-server]__76ad4bce._.js:1204:162\n\n  1201 }\n  1202 // 5. Quota quotidien (consommé uniquement lors d'une vraie analyse worker)\n  1203 try {\n→ 1204     const user = await __TURBOPACK__imported__module__$5b$project$5d2f$src$2f$lib$2f$prisma$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__[\"prisma\"].user.findUnique(\nCan't reach database server at `ep-dawn-mud-bezzht77-pooler.c-9.us-east-2.aws.neon.tech:5432`\n\nPlease make sure your database server is running at `ep-dawn-mud-bezzht77-pooler.c-9.us-east-2.aws.neon.tech:5432`."
+[00:54:37.023] Server  ERROR   [video/info] quota: PrismaClientKnownRequestError: 
+Invalid `__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$lib$2f$prisma$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["prisma"].user.findUnique()` invocation in
+D:\Next Js\webgiverse-drop\.next\dev\server\chunks\[root-of-the-server]__76ad4bce._.js:1204:162
+
+  1201 }
+  1202 // 5. Quota quotidien (consommé uniquement lors d'une vraie analyse worker)
+  1203 try {
+→ 1204     const user = await __TURBOPACK__imported__module__$5b$project$5d2f$src$2f$lib$2f$prisma$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["prisma"].user.findUnique(
+Can't reach database server at `ep-dawn-mud-bezzht77-pooler.c-9.us-east-2.aws.neon.tech:5432`
+
+Please make sure your database server is running at `ep-dawn-mud-bezzht77-pooler.c-9.us-east-2.aws.neon.tech:5432`.
