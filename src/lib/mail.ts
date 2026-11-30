@@ -216,5 +216,5 @@ export function escapeHtml(value: string): string {
 
 /** URL de base de l'application (emails, OAuth callbacks) */
 export function getAppUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  return (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3001").replace(/\/$/, "");
 }

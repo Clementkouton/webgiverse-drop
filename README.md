@@ -44,7 +44,7 @@ cd webgiverse-drop
 npm install          # exécute automatiquement `prisma generate` (script postinstall)
 cp .env.example .env # puis renseignez vos valeurs (voir ci-dessous)
 npm run db:push      # synchronise le schéma Prisma avec votre base
-npm run dev          # http://localhost:3000
+npm run dev          # http://localhost:3001
 ```
 
 ### Variables d'environnement (`.env`)
