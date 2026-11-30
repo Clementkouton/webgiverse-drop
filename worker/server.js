@@ -102,7 +102,7 @@ function sanitizeTitle(raw) {
     return String(raw || "telechargement").replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 80) || "telechargement";
 }
 
-function execYtDlp(args, timeoutMs = 90 _000) {
+function execYtDlp(args, timeoutMs = 90000) {
     return getYtDlp().then((ytDlp) => ytDlp.execPromise(args));
 }
 
@@ -121,7 +121,7 @@ function baseYtDlpArgs(url) {
 }
 
 /** Exécute yt-dlp et attend la fin (téléchargement de fichier) */
-function execYtDlpToFile(args, timeoutMs = 240 _000) {
+function execYtDlpToFile(args, timeoutMs = 240_000) {
     return new Promise(async(resolve, reject) => {
         try {
             const ytDlp = await getYtDlp();
