@@ -1,0 +1,93 @@
+// Webgiverse Drop — Schema Prisma (PostgreSQL / Neon)
+// -------------------------------------------------------------
+// Neon fournit deux chaines de connexion :
+//  - DATABASE_URL : connexion POOLED (via PgBouncer Neon, -pooler) pour le runtime applicatif
+//  - DIRECT_URL   : connexion DIRECTE (non poolée) pour les migrations et `prisma db push`
+// Sur Neon : Project Dashboard -> Connection Details -> copier les deux URI.
+// -------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+/// Utilisateur de la plateforme Webgiverse Drop
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String? // null pour les comptes créés via OAuth (Google / GitHub)
+  name          String
+  provider      String   @default("credentials") // "credentials" | "google" | "github"
+  providerId    String? // ID du profil chez le provider OAuth
+  avatarUrl     String? // Photo de profil Google / GitHub
+  role          Role     @default(USER)
+  plan          Plan     @default(FREE)
+  licenseKey    String?  @unique // Cle de licence Chariow (PRO / AGENCY)
+  licensePlan   Plan? // Plan associe a la cle de licence (validation webhook Chariow)
+
+  // Quotas quotidiens (plan FREE : 5 videos + 10 traitements d'images / 24h)
+  dailyVideoCount  Int      @default(0)
+  dailyImageCount  Int      @default(0)
+  lastUsageReset   DateTime @default(now())
+
+  // Reinitialisation de mot de passe (jeton de 1 heure)
+  resetToken       String?  @unique
+  resetTokenExpiry DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  mediaHistory MediaHistory[]
+}
+
+/// Roles applicatifs : USER (par defaut) / ADMIN (panneau /dashboard/admin)
+enum Role {
+  USER
+  ADMIN
+}
+
+/// Historique de tous les medias traites (videos, audios, images) par utilisateur
+model MediaHistory {
+  id           String       @id @default(cuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaType    MediaType // VIDEO / AUDIO / IMAGE
+  tool         String // ex: "video-downloader", "compress-image", "resize-image"...
+  platform     String? // ex: "youtube", "tiktok"... (videos) 
+  sourceUrl    String? // URL sociale source (video) ou null pour les images
+  title        String // Titre de la video ou nom de fichier image
+  thumbnailUrl String?
+  inputFormat  String? // ex: "png", "jpg"
+  outputFormat String? // ex: "mp4", "mp3", "webp"
+  fileCount    Int          @default(1) // Nombre de fichiers traites (batch)
+  bytesSaved   Int          @default(0) // Octets economises (compression)
+  status       HistoryStatus @default(COMPLETED)
+  meta         Json? // Metadonnees supplementaires (qualite, duree, auteur...)
+  createdAt    DateTime     @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+enum Plan {
+  FREE
+  PRO
+  AGENCY
+}
+
+enum MediaType {
+  VIDEO
+  AUDIO
+  IMAGE
+}
+
+enum HistoryStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
