@@ -21,46 +21,46 @@
  * Déploiement Render : Web Service → racine du repo /worker → `npm start`.
  */
 
-const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const crypto = require("crypto");
-const express = require("express");
-const YTDlpWrapImport = require("yt-dlp-wrap");
-const ffmpegStatic = require("ffmpeg-static");
+import { join } from "path";
+import { existsSync, mkdirSync, chmodSync, rmSync, renameSync, mkdtempSync, readdirSync, statSync, createReadStream } from "fs";
+import { tmpdir } from "os";
+import { randomBytes } from "crypto";
+import express, { json } from "express";
+import YTDlpWrapImport from "yt-dlp-wrap";
+import ffmpegStatic from "ffmpeg-static";
 
 // Compatibilité interop CJS/ESM du paquet yt-dlp-wrap
-const YTDlpWrapClass = YTDlpWrapImport.default ? ? YTDlpWrapImport;
+const YTDlpWrapClass = YTDlpWrapImport ? ? YTDlpWrapImport;
 
 const PORT = Number(process.env.PORT || 8080);
 const WORKER_API_KEY = process.env.WORKER_API_KEY || "";
-const BIN_DIR = path.join(__dirname, "bin");
+const BIN_DIR = join(__dirname, "bin");
 const BIN_NAME = process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp";
-const STANDALONE_BIN = path.join(BIN_DIR, BIN_NAME);
+const STANDALONE_BIN = join(BIN_DIR, BIN_NAME);
 const FFMPEG_PATH = process.env.FFMPEG_PATH || ffmpegStatic;
-const FILES_DIR = path.join(os.tmpdir(), "webgiverse-worker-files");
+const FILES_DIR = join(tmpdir(), "webgiverse-worker-files");
 const FILE_TTL_MS = 30 * 60 * 1000; // fichiers fusionnés purgés après 30 min
 const MAX_DURATION_SECONDS = 30 * 60; // garde-fou audio-extract (30 min)
 
 let instancePromise = null;
 const app = express();
-app.use(express.json({ limit: "256kb" }));
+app.use(json({ limit: "256kb" }));
 
 /* ------------------------------------------------------------------ */
 /* Binaire yt-dlp                                                      */
 /* ------------------------------------------------------------------ */
 
 async function resolveBinary() {
-    if (process.env.YTDLP_PATH && fs.existsSync(process.env.YTDLP_PATH)) {
+    if (process.env.YTDLP_PATH && existsSync(process.env.YTDLP_PATH)) {
         return process.env.YTDLP_PATH;
     }
-    if (fs.existsSync(STANDALONE_BIN)) return STANDALONE_BIN;
-    fs.mkdirSync(BIN_DIR, { recursive: true });
+    if (existsSync(STANDALONE_BIN)) return STANDALONE_BIN;
+    mkdirSync(BIN_DIR, { recursive: true });
     const tempBin = `${STANDALONE_BIN}.download-${Date.now()}`;
     await YTDlpWrapClass.downloadFromGithub(tempBin);
-    if (process.platform !== "win32") fs.chmodSync(tempBin, 0o755);
-    fs.rmSync(STANDALONE_BIN, { force: true });
-    fs.renameSync(tempBin, STANDALONE_BIN);
+    if (process.platform !== "win32") chmodSync(tempBin, 0o755);
+    rmSync(STANDALONE_BIN, { force: true });
+    renameSync(tempBin, STANDALONE_BIN);
     return STANDALONE_BIN;
 }
 
@@ -114,14 +114,14 @@ function baseYtDlpArgs(url) {
     if (process.env.YTDLP_PROXY) {
         args.push("--proxy", process.env.YTDLP_PROXY);
     }
-    if (process.env.YTDLP_COOKIES_FILE && fs.existsSync(process.env.YTDLP_COOKIES_FILE)) {
+    if (process.env.YTDLP_COOKIES_FILE && existsSync(process.env.YTDLP_COOKIES_FILE)) {
         args.push("--cookies", process.env.YTDLP_COOKIES_FILE);
     }
     return args;
 }
 
 /** Exécute yt-dlp et attend la fin (téléchargement de fichier) */
-function execYtDlpToFile(args, timeoutMs = 240_000) {
+function execYtDlpToFile(args, timeoutMs = 240000) {
     return new Promise(async(resolve, reject) => {
         try {
             const ytDlp = await getYtDlp();
@@ -147,7 +147,7 @@ function execYtDlpToFile(args, timeoutMs = 240_000) {
 /* ------------------------------------------------------------------ */
 
 app.get("/health", (_req, res) => {
-    res.json({ status: "ok", service: "webgiverse-drop-video-worker", ffmpeg: fs.existsSync(String(FFMPEG_PATH)) });
+    res.json({ status: "ok", service: "webgiverse-drop-video-worker", ffmpeg: existsSync(String(FFMPEG_PATH)) });
 });
 
 /* ------------------------------------------------------------------ */
@@ -162,7 +162,7 @@ app.post("/info", async(req, res) => {
             if (!url || typeof url !== "string") return res.status(400).json({ error: "URL manquante." });
 
             try {
-                const raw = await execYtDlp([...baseYtDlpArgs(url), "--dump-single-json"], 90 _000);
+                const raw = await execYtDlp([...baseYtDlpArgs(url), "--dump-single-json"], 90000);
                 const info = JSON.parse(raw);
                 const allFormats = Array.isArray(info.formats) ? info.formats : [];
 
@@ -330,7 +330,7 @@ app.post("/audio-extract", async (req, res) => {
   const { url } = req.body ?? {};
   if (!url || typeof url !== "string") return res.status(400).json({ error: "URL manquante." });
 
-  const jobDir = fs.mkdtempSync(path.join(os.tmpdir(), "audio-extract-"));
+  const jobDir = mkdtempSync(join(tmpdir(), "audio-extract-"));
   try {
     const raw = await execYtDlp([...baseYtDlpArgs(url), "--dump-single-json"], 60_000);
     const info = JSON.parse(raw);
@@ -347,22 +347,22 @@ app.post("/audio-extract", async (req, res) => {
         "--audio-quality", "64K",
         "--ffmpeg-location", String(FFMPEG_PATH),
         "--postprocessor-args", "ffmpeg:-ac 1 -ar 16000",
-        "-o", path.join(jobDir, "audio.%(ext)s"),
+        "-o", join(jobDir, "audio.%(ext)s"),
       ],
       240_000
     );
 
-    const produced = fs.readdirSync(jobDir).filter((f) => f.startsWith("audio."));
+    const produced = readdirSync(jobDir).filter((f) => f.startsWith("audio."));
     if (produced.length === 0) throw new Error("Extraction audio impossible — aucun fichier produit.");
-    const audioPath = path.join(jobDir, produced[0]);
-    const stat = fs.statSync(audioPath);
+    const audioPath = join(jobDir, produced[0]);
+    const stat = statSync(audioPath);
 
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Content-Length", stat.size);
     res.setHeader("x-audio-title", String(info.title ?? "transcription").slice(0, 120));
-    fs.createReadStream(audioPath).pipe(res).on("close", () => fs.rmSync(jobDir, { recursive: true, force: true }));
+    createReadStream(audioPath).pipe(res).on("close", () => rmSync(jobDir, { recursive: true, force: true }));
   } catch (error) {
-    fs.rmSync(jobDir, { recursive: true, force: true });
+    rmSync(jobDir, { recursive: true, force: true });
     console.error("[worker/audio-extract]", error.message ?? error);
     res.status(502).json({ error: error.message ?? "Extraction audio impossible." });
   }
@@ -377,12 +377,12 @@ app.post("/update-ytdlp", async (req, res) => {
   if (denied) return res.status(401).json({ error: denied });
 
   try {
-    fs.mkdirSync(BIN_DIR, { recursive: true });
+    mkdirSync(BIN_DIR, { recursive: true });
     const tempBin = `${STANDALONE_BIN}.download-${Date.now()}`;
     await YTDlpWrapClass.downloadFromGithub(tempBin);
-    if (process.platform !== "win32") fs.chmodSync(tempBin, 0o755);
-    fs.rmSync(STANDALONE_BIN, { force: true });
-    fs.renameSync(tempBin, STANDALONE_BIN);
+    if (process.platform !== "win32") chmodSync(tempBin, 0o755);
+    rmSync(STANDALONE_BIN, { force: true });
+    renameSync(tempBin, STANDALONE_BIN);
     instancePromise = null;
 
     let version = "";
@@ -391,7 +391,7 @@ app.post("/update-ytdlp", async (req, res) => {
     } catch {
       /* version indicative seulement */
     }
-    const sizeBytes = fs.statSync(STANDALONE_BIN).size;
+    const sizeBytes = statSync(STANDALONE_BIN).size;
     res.json({
       message: `yt-dlp mis à jour sur le Worker Render (dernière version, ${(sizeBytes / (1024 * 1024)).toFixed(1)} Mo).`,
       version,
@@ -408,14 +408,14 @@ app.post("/update-ytdlp", async (req, res) => {
 
 app.get("/files/:token", (req, res) => {
   const token = String(req.params.token ?? "");
-  const safe = path.join(FILES_DIR, `${token}.mp4`);
-  if (!/^([a-f0-9]{32})$/.test(token) || !safe.startsWith(FILES_DIR) || !fs.existsSync(safe)) {
+  const safe = join(FILES_DIR, `${token}.mp4`);
+  if (!/^([a-f0-9]{32})$/.test(token) || !safe.startsWith(FILES_DIR) || !existsSync(safe)) {
     return res.status(404).json({ error: "Fichier introuvable ou expiré — relancez le téléchargement." });
   }
   const name = String(req.query.name ?? "webgiverse-drop.mp4").replace(/[\\/:*?"<>|]/g, "").slice(0, 100);
   res.setHeader("Content-Type", "video/mp4");
   res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
-  fs.createReadStream(safe).pipe(res);
+  createReadStream(safe).pipe(res);
 });
 
 /* ------------------------------------------------------------------ */
@@ -427,9 +427,9 @@ function publicBaseUrl(req) {
 }
 
 async function downloadAndMerge(req, chosen, info) {
-  fs.mkdirSync(FILES_DIR, { recursive: true });
-  const token = crypto.randomBytes(16).toString("hex");
-  const outTemplate = path.join(FILES_DIR, `${token}.%(ext)s`);
+  mkdirSync(FILES_DIR, { recursive: true });
+  const token = randomBytes(16).toString("hex");
+  const outTemplate = join(FILES_DIR, `${token}.%(ext)s`);
 
   await execYtDlpToFile(
     [
@@ -442,31 +442,31 @@ async function downloadAndMerge(req, chosen, info) {
     300_000
   );
 
-  const produced = fs.readdirSync(FILES_DIR).filter((f) => f.startsWith(token));
+  const produced = readdirSync(FILES_DIR).filter((f) => f.startsWith(token));
   if (produced.length === 0) throw new Error("La fusion vidéo+audio n'a produit aucun fichier.");
   // yt-dlp peut renommer (mkv → mp4) : on retrouve le fichier final
   const finalFile = produced.find((f) => f.endsWith(".mp4")) ?? produced[0];
-  const finalPath = path.join(FILES_DIR, finalFile);
+  const finalPath = join(FILES_DIR, finalFile);
   if (!finalFile.endsWith(".mp4")) {
-    const renamed = path.join(FILES_DIR, `${token}.mp4`);
-    fs.renameSync(finalPath, renamed);
+    const renamed = join(FILES_DIR, `${token}.mp4`);
+    renameSync(finalPath, renamed);
   }
 
   return {
     downloadUrl: `${publicBaseUrl(req)}/files/${token}?name=${encodeURIComponent(sanitizeTitle(info.title))}`,
     filename: `${sanitizeTitle(info.title)}.mp4`,
     mimeType: "video/mp4",
-    sizeBytes: fs.statSync(finalPath).size,
+    sizeBytes: statSync(finalPath).size,
     delivery: "worker-file",
     expiresInSeconds: FILE_TTL_MS / 1000,
   };
 }
 
 async function extractAudioFile(req, url, fmt) {
-  fs.mkdirSync(FILES_DIR, { recursive: true });
-  const token = crypto.randomBytes(16).toString("hex");
+  mkdirSync(FILES_DIR, { recursive: true });
+  const token = randomBytes(16).toString("hex");
   const ext = fmt.startsWith("m4a") ? "m4a" : "mp3";
-  const outTemplate = path.join(FILES_DIR, `${token}.%(ext)s`);
+  const outTemplate = join(FILES_DIR, `${token}.%(ext)s`);
 
   const args = [
     ...baseYtDlpArgs(url),
@@ -482,14 +482,14 @@ async function extractAudioFile(req, url, fmt) {
   args.push("--ffmpeg-location", String(FFMPEG_PATH), "-o", outTemplate);
   await execYtDlpToFile(args, 300_000);
 
-  const produced = fs.readdirSync(FILES_DIR).filter((f) => f.startsWith(token));
+  const produced = readdirSync(FILES_DIR).filter((f) => f.startsWith(token));
   if (produced.length === 0) throw new Error("La conversion audio n'a produit aucun fichier.");
   const finalFile = produced.find((f) => f.endsWith(`.${ext}`)) ?? produced[0];
 
   // Le fichier audio est renommé en .mp4 pour être servi par /files (contrat unique)
-  const finalPath = path.join(FILES_DIR, finalFile);
-  const servedPath = path.join(FILES_DIR, `${token}.mp4`);
-  if (finalPath !== servedPath) fs.renameSync(finalPath, servedPath);
+  const finalPath = join(FILES_DIR, finalFile);
+  const servedPath = join(FILES_DIR, `${token}.mp4`);
+  if (finalPath !== servedPath) renameSync(finalPath, servedPath);
 
   const rawInfo = await execYtDlp([...baseYtDlpArgs(url), "--dump-single-json", "--skip-download"], 60_000);
   const info = JSON.parse(rawInfo);
@@ -509,12 +509,12 @@ async function extractAudioFile(req, url, fmt) {
 
 setInterval(() => {
   try {
-    if (!fs.existsSync(FILES_DIR)) return;
+    if (!existsSync(FILES_DIR)) return;
     const now = Date.now();
-    for (const f of fs.readdirSync(FILES_DIR)) {
-      const full = path.join(FILES_DIR, f);
+    for (const f of readdirSync(FILES_DIR)) {
+      const full = join(FILES_DIR, f);
       try {
-        if (now - fs.statSync(full).mtimeMs > FILE_TTL_MS) fs.rmSync(full, { force: true });
+        if (now - statSync(full).mtimeMs > FILE_TTL_MS) rmSync(full, { force: true });
       } catch {
         /* ignoré */
       }
